@@ -4,6 +4,7 @@ import Decimal from "decimal.js";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../trpc/trpc";
 import { transactions, transactionLines, accounts } from "@/db/schema";
+import { validateDoubleEntry } from "@/lib/accounting";
 
 const lineSchema = z.object({
   accountId: z.string().uuid(),
@@ -26,23 +27,12 @@ const transactionInput = z.object({
   lines: z.array(lineSchema).min(2),
 });
 
-function validateDoubleEntry(lines: z.infer<typeof lineSchema>[]) {
-  let totalDebits = new Decimal(0);
-  let totalCredits = new Decimal(0);
-
-  for (const line of lines) {
-    const amount = new Decimal(line.amount);
-    if (line.type === "debit") {
-      totalDebits = totalDebits.plus(amount);
-    } else {
-      totalCredits = totalCredits.plus(amount);
-    }
-  }
-
-  if (!totalDebits.equals(totalCredits)) {
+function validateDoubleEntryOrThrow(lines: z.infer<typeof lineSchema>[]) {
+  const error = validateDoubleEntry(lines);
+  if (error) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: `Debits (${totalDebits.toFixed(4)}) must equal credits (${totalCredits.toFixed(4)})`,
+      message: error,
     });
   }
 }
@@ -152,7 +142,7 @@ export const transactionsRouter = router({
   create: protectedProcedure
     .input(transactionInput)
     .mutation(async ({ ctx, input }) => {
-      validateDoubleEntry(input.lines);
+      validateDoubleEntryOrThrow(input.lines);
 
       // Verify all accounts belong to this company
       for (const line of input.lines) {
@@ -208,7 +198,7 @@ export const transactionsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       if (input.lines) {
-        validateDoubleEntry(input.lines);
+        validateDoubleEntryOrThrow(input.lines);
       }
 
       // Optimistic lock check
