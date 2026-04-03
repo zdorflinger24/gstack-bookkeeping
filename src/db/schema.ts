@@ -6,6 +6,8 @@ import {
   numeric,
   timestamp,
   boolean,
+  integer,
+  jsonb,
   pgEnum,
   index,
 } from "drizzle-orm/pg-core";
@@ -131,6 +133,37 @@ export const transactionLines = pgTable(
   (table) => ({
     transactionIdx: index("transaction_lines_tx_idx").on(table.transactionId),
     accountIdx: index("transaction_lines_account_idx").on(table.accountId),
+  })
+);
+
+// Context Events (shared schema — future @gstack/context)
+export const contextEvents = pgTable(
+  "context_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: text("source").notNull(),
+    category: text("category").notNull(),
+    eventType: text("event_type").notNull(),
+    actorType: text("actor_type").notNull(),
+    actorId: text("actor_id"),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    payload: jsonb("payload").notNull(),
+    aiMetadata: jsonb("ai_metadata"),
+    relevanceScore: integer("relevance_score").default(100),
+    ttlDays: integer("ttl_days").default(90),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    sourceIdx: index("ctx_events_source_idx").on(table.source),
+    categoryIdx: index("ctx_events_category_idx").on(table.category),
+    eventTypeIdx: index("ctx_events_event_type_idx").on(table.eventType),
+    entityIdx: index("ctx_events_entity_idx").on(table.entityType, table.entityId),
+    createdAtIdx: index("ctx_events_created_at_idx").on(table.createdAt),
+    expiresAtIdx: index("ctx_events_expires_at_idx").on(table.expiresAt),
   })
 );
 
